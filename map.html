@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Land of Opportunity — the rolling map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rye&family=Special+Elite&display=swap" rel="stylesheet">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden;background:#E3D3A8;font-family:'Special Elite',monospace}
+  #stage{position:fixed;inset:0;cursor:grab;touch-action:none}
+  #stage.dragging{cursor:grabbing}
+  #vignette{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(60,40,10,0.30) 100%)}
+  #title{position:fixed;top:18px;left:0;right:0;text-align:center;pointer-events:none}
+  #title .t1{font-family:'Rye',serif;font-size:clamp(20px,4vw,34px);color:#993C1D;letter-spacing:.04em}
+  #title .t2{font-size:clamp(10px,1.6vw,13px);color:#5F5E5A;letter-spacing:.22em;margin-top:4px}
+  #hint{position:fixed;bottom:20px;left:0;right:0;text-align:center;font-size:12px;
+    letter-spacing:.18em;color:#5F5E5A;pointer-events:none;transition:opacity .6s}
+  #sndChip{position:fixed;top:20px;right:18px;z-index:5;font-family:'Special Elite',monospace;
+    font-size:11px;letter-spacing:.12em;color:#5F5E5A;background:rgba(245,238,220,.8);
+    border:1.5px solid #888780;border-radius:2px;padding:6px 10px;cursor:pointer}
+  #zoomChips{position:fixed;right:18px;bottom:24px;z-index:5;display:flex;flex-direction:column;gap:8px}
+  #zoomChips button{font-family:'Special Elite',monospace;font-size:18px;width:44px;height:44px;
+    color:#2C2C2A;background:rgba(245,238,220,.9);border:1.5px solid #888780;border-radius:2px;cursor:pointer}
+  #zoomChips button:active{transform:scale(.95)}
+  #overlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;
+    background:rgba(20,35,38,0.45);z-index:10}
+  #overlay.show{display:flex}
+  .claim{background:#F5EEDC;border:3px double #2C2C2A;border-radius:2px;max-width:380px;width:88%;
+    padding:26px 28px 22px;text-align:center;transform:rotate(-.6deg)}
+  .claim .greet{font-size:11px;letter-spacing:.2em;color:#5F5E5A;margin-bottom:6px}
+  .claim .name{font-family:'Rye',serif;font-size:30px;color:#BA7517;margin-bottom:10px}
+  .claim .desc{font-size:13px;line-height:1.7;color:#2C2C2A;margin-bottom:16px}
+  .claim button{font-family:'Special Elite',monospace;font-size:13px;letter-spacing:.1em;
+    padding:11px 18px;background:#14424A;color:#F2E6CB;border:none;border-radius:2px;cursor:pointer;margin:0 4px 8px}
+  .claim button.ghost{background:transparent;color:#5F5E5A;border:1.5px solid #888780}
+  .claim .stamp{display:inline-block;transform:rotate(-6deg);border:2.5px solid #C0392B;color:#C0392B;
+    font-size:11px;letter-spacing:.16em;padding:3px 9px;border-radius:2px;margin-bottom:12px}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="vignette"></div>
+<div id="title"><div class="t1">LAND OF OPPORTUNITY</div><div class="t2">SCROLL TO LEAN IN · DRAG TO ROAM · TAP A CITY</div></div>
+<div id="sndChip">SOUND: ON</div>
+<div id="zoomChips"><button id="zoomIn" title="zoom in">+</button><button id="zoomOut" title="zoom out">−</button></div>
+<div id="hint">— THE WHOLE LAND FIRST. LEAN IN WHERE IT CALLS YOU —</div>
+<div id="overlay"><div class="claim" id="claimCard"></div></div>
+
+<script type="module">
+import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+
+/* ---------- config ---------- */
+const PLANE_W = 19, PLANE_H = 9.5, TILT = -0.18;
+const LON = [-130,-62], LAT = [22,52];
+const lon2u = l => (l-LON[0])/(LON[1]-LON[0]);
+const lat2v = l => (l-LAT[0])/(LAT[1]-LAT[0]);
+const lon2x = l => (lon2u(l)-0.5)*PLANE_W;
+const lat2y = l => (lat2v(l)-0.5)*PLANE_H;
+
+const CITIES = [
+  {name:'SEATTLE',   lon:-122.3, lat:47.6, enter:false},
+  {name:'SAN FRANCISCO', lon:-122.4, lat:37.8, enter:true},
+  {name:'LOS ANGELES', lon:-118.2, lat:34.0, enter:true},
+  {name:'TEXAS',     lon:-99.5,  lat:31.5, enter:false},
+  {name:'CHICAGO',   lon:-87.6,  lat:41.9, enter:false},
+  {name:'NEW YORK',  lon:-74.0,  lat:40.7, enter:false},
+  {name:'MIAMI',     lon:-80.2,  lat:25.8, enter:false},
+];
+
+/* ---------- sound: synthesized paper world (no asset files) ---------- */
+let AC = null, muted = false;
+function ac(){ if(!AC){ try{ AC = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} }
+  if(AC && AC.state==='suspended') AC.resume(); return AC; }
+function noiseBurst({dur=0.12, type='lowpass', freq=900, q=0.8, gain=0.08, attack=0.004, drift=0}){
+  const a = ac(); if(!a || muted) return;
+  const n = Math.floor(a.sampleRate*dur);
+  const buf = a.createBuffer(1, n, a.sampleRate);
+  const d = buf.getChannelData(0);
+  for(let i=0;i<n;i++) d[i] = (Math.random()*2-1) * (1 - i/n);
+  const src = a.createBufferSource(); src.buffer = buf;
+  const f = a.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+  if(drift) f.frequency.linearRampToValueAtTime(freq+drift, a.currentTime+dur);
+  const g = a.createGain();
+  g.gain.setValueAtTime(0, a.currentTime);
+  g.gain.linearRampToValueAtTime(gain, a.currentTime+attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime+dur);
+  src.connect(f); f.connect(g); g.connect(a.destination); src.start();
+}
+const SFX_FILES = { slide:'paper_slide', pop:'paper_pop', flip:'page_flip' };
+const bank = {};
+Object.entries(SFX_FILES).forEach(([k,f])=>{
+  const a = new Audio('assets/audio/'+f+'.mp3'); a.preload = 'auto';
+  a.addEventListener('canplaythrough', ()=>{ bank[k] = a; }, {once:true});
+});
+function play(k, fallback){
+  if (muted) return;
+  const a = bank[k];
+  if (a){ const c = a.cloneNode(); c.volume = 0.55; c.play().catch(()=>{}); }
+  else if (fallback) fallback();
+}
+const sfx = {
+  slide(){ play('slide', ()=>noiseBurst({dur:0.18, freq:700, gain:0.045, drift:-260})); },
+  pop(){ play('pop', ()=>noiseBurst({dur:0.07, type:'bandpass', freq:1500, q:2.4, gain:0.10, drift:520})); },
+  flip(){ play('flip', ()=>{ noiseBurst({dur:0.08, type:'highpass', freq:1100, gain:0.09});
+          setTimeout(()=>noiseBurst({dur:0.12, type:'highpass', freq:900, gain:0.07}), 70); }); },
+};
+let music = null;
+function startMusic(){
+  if (music || muted) return;
+  const a = new Audio('assets/audio/theme_map.mp3');
+  a.loop = true; a.volume = 0;
+  a.play().then(()=>{ music = a;
+    const fade = setInterval(()=>{ a.volume = Math.min(0.22, a.volume+0.02);
+      if (a.volume >= 0.22) clearInterval(fade); }, 110);
+  }).catch(()=>{});
+}
+window.__unduck = () => { if (music) music.volume = 0.22; };
+function duckMusic(){ if (music) music.volume = 0.08; }
+const chip = document.getElementById('sndChip');
+chip.addEventListener('click', ()=>{ muted = !muted; chip.textContent = 'SOUND: ' + (muted?'OFF':'ON');
+  if (music){ muted ? music.pause() : music.play().catch(()=>{}); }
+  if (!muted && !music) startMusic(); });
+
+/* ---------- helpers + fallback texture ---------- */
+function cnv(w,h){ const c=document.createElement('canvas'); c.width=w; c.height=h; return c; }
+function fallbackTexture(){
+  const c=cnv(2048,1024), x=c.getContext('2d');
+  x.fillStyle='#EBDCB8'; x.fillRect(0,0,2048,1024);
+  x.fillStyle='#5F5E5A'; x.font="60px 'Rye'"; x.textAlign='center';
+  x.fillText('MAP ART NOT FOUND', 1024, 470);
+  x.font="28px 'Special Elite'"; x.fillText('expected: assets/map_us_1900.png', 1024, 540);
+  const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; return t;
+}
+
+/* ---------- three setup ---------- */
+const stage = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+stage.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#E3D3A8');
+const camera = new THREE.PerspectiveCamera(42, innerWidth/innerHeight, 0.1, 200);
+const fovF = () => Math.tan(camera.fov*Math.PI/360);
+function distFit(){
+  return Math.max((PLANE_H/2+0.5)/fovF(), (PLANE_W/2+0.5)/(fovF()*camera.aspect)) ;
+}
+const world = new THREE.Group();
+world.rotation.x = TILT;
+scene.add(world);
+
+await Promise.all([
+  document.fonts.load("40px 'Rye'"),
+  document.fonts.load("21px 'Special Elite'"),
+]).catch(()=>{});
+
+const mapTex = await new Promise(res=>{
+  new THREE.TextureLoader().load('assets/map_us_1900.png',
+    t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; res(t); },
+    undefined, () => res(fallbackTexture()));
+});
+world.add(new THREE.Mesh(
+  new THREE.PlaneGeometry(PLANE_W, PLANE_H),
+  new THREE.MeshBasicMaterial({ map: mapTex })
+));
+
+/* landmarks: painted cutouts from assets/landmarks/<city>.png, ring markers otherwise */
+const artFile = n => 'assets/landmarks/' + n.toLowerCase().replace(/ /g,'_') + '.png';
+const loadTex = url => new Promise(res => new THREE.TextureLoader().load(url,
+  t => { t.colorSpace = THREE.SRGBColorSpace; res(t); }, undefined, () => res(null)));
+const arts = await Promise.all(CITIES.map(c => loadTex(artFile(c.name))));
+const popups = [];
+CITIES.forEach((ct,i)=>{
+  const g = new THREE.Group();
+  g.position.set(lon2x(ct.lon), lat2y(ct.lat), 0.04);
+  let m;
+  if (arts[i]){
+    const img = arts[i].image;
+    const ar = img && img.height ? img.width/img.height : 0.8;
+    const h = 1.5, w = h*ar;
+    m = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h).translate(0, h/2, 0),
+      new THREE.MeshBasicMaterial({map: arts[i], transparent:true, depthWrite:false}));
+  } else {
+    m = new THREE.Group();
+    const r1 = new THREE.Mesh(new THREE.RingGeometry(0.30, 0.38, 40),
+      new THREE.MeshBasicMaterial({color:'#BA7517', transparent:true, opacity:0.85, depthWrite:false}));
+    const r2 = new THREE.Mesh(new THREE.CircleGeometry(0.08, 20),
+      new THREE.MeshBasicMaterial({color:'#C0392B', transparent:true, opacity:0.9, depthWrite:false}));
+    r2.position.z = 0.002;
+    m.add(r1); m.add(r2);
+    r1.userData.city = ct; r2.userData.city = ct;
+  }
+  m.rotation.x = -TILT;
+  m.userData.city = ct;
+  g.add(m);
+  const sh = new THREE.Mesh(new THREE.CircleGeometry(0.42,24),
+    new THREE.MeshBasicMaterial({color:'#2C2C2A', transparent:true, opacity:0.16, depthWrite:false}));
+  sh.scale.set(1,0.4,1); sh.position.set(0,-0.04,0.005);
+  g.add(sh);
+  // always-on affordances: a pulsing mini ring you can see, an invisible disc you can hit
+  const mini = new THREE.Mesh(new THREE.RingGeometry(0.15, 0.21, 32),
+    new THREE.MeshBasicMaterial({color:'#BA7517', transparent:true, opacity:0.9, depthWrite:false}));
+  mini.position.z = 0.01;
+  g.add(mini);
+  const hit = new THREE.Mesh(new THREE.CircleGeometry(0.6, 16),
+    new THREE.MeshBasicMaterial({transparent:true, opacity:0, depthWrite:false}));
+  hit.position.z = 0.012;
+  hit.userData.city = ct;
+  g.add(hit);
+  g.userData = {t:0, mesh:m, shadow:sh, mini, hit, city:ct, sounded:false};
+  m.scale.set(0.0001,0.0001,1);
+  world.add(g); popups.push(g);
+});
+
+/* ---------- navigation: full view first, zoom to lean in, drag to roam ---------- */
+let dist = distFit(), targetDist = dist;
+let panX = 0, panY = 0, velX = 0, velY = 0;
+let dragging=false, lastX=0, lastY=0, moved=0;
+let hovered = null;
+const pointers = new Map();
+let pinchPrev = 0;
+
+function clamps(){
+  const vw = dist*fovF()*camera.aspect, vh = dist*fovF();
+  return {
+    x: Math.max(0, PLANE_W/2 - vw + 0.4),
+    y: Math.max(0, PLANE_H/2 - vh + 0.6),
+  };
+}
+
+stage.addEventListener('pointerdown', e=>{
+  ac(); startMusic();
+  pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pointers.size === 1){ dragging=true; moved=0; lastX=e.clientX; lastY=e.clientY; velX=velY=0;
+    stage.classList.add('dragging'); sfx.slide(); }
+  else { dragging=false; pinchPrev = 0; }
+});
+addEventListener('pointermove', e=>{
+  if (!pointers.has(e.pointerId)) { hoverCheck(e); return; }
+  pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pointers.size === 2){
+    const ps = [...pointers.values()];
+    const d = Math.hypot(ps[0][0]-ps[1][0], ps[0][1]-ps[1][1]);
+    if (pinchPrev) targetDist = clampDist(targetDist * pinchPrev / d);
+    pinchPrev = d;
+    return;
+  }
+  if(!dragging) return;
+  const dx = e.clientX-lastX, dy = e.clientY-lastY;
+  lastX = e.clientX; lastY = e.clientY; moved += Math.abs(dx)+Math.abs(dy);
+  const k = dist*0.0016, cc = clamps();
+  panX = Math.max(-(cc.x+0.4), Math.min(cc.x+0.4, panX + dx*k));
+  panY = Math.max(-(cc.y+0.4), Math.min(cc.y+0.4, panY - dy*k));
+  velX = dx*k; velY = -dy*k;
+});
+addEventListener('pointerup', e=>{
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinchPrev = 0;
+  stage.classList.remove('dragging');
+  if(dragging && moved < 6) tryPick(e);
+  dragging = pointers.size === 1;
+});
+function clampDist(d){ return Math.max(3.4, Math.min(distFit(), d)); }
+stage.addEventListener('wheel', e=>{
+  e.preventDefault(); ac();
+  targetDist = clampDist(targetDist * Math.exp(e.deltaY*0.0011));
+}, {passive:false});
+document.getElementById('zoomIn').addEventListener('click', ()=>{ ac(); startMusic();
+  targetDist = clampDist(targetDist*0.62); });
+document.getElementById('zoomOut').addEventListener('click', ()=>{ ac();
+  targetDist = clampDist(targetDist*1.6); });
+stage.addEventListener('dblclick', ()=>{ targetDist = clampDist(targetDist*0.55); });
+
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
+function castCity(e){
+  ptr.x = (e.clientX/innerWidth)*2-1; ptr.y = -(e.clientY/innerHeight)*2+1;
+  ray.setFromCamera(ptr, camera);
+  const targets = [];
+  popups.forEach(p=>{ targets.push(p.userData.hit, p.userData.mesh); });
+  const hits = ray.intersectObjects(targets, true);
+  if(!hits.length) return null;
+  let o = hits[0].object;
+  while (o && !o.userData.city) o = o.parent;
+  return o ? popups.find(p=>p.userData.city === o.userData.city) : null;
+}
+function hoverCheck(e){ hovered = castCity(e); }
+function tryPick(e){
+  const p = castCity(e);
+  if(p){ sfx.flip(); openClaim(p.userData.city); }
+}
+
+/* ---------- claim overlay ---------- */
+const overlay = document.getElementById('overlay'), card = document.getElementById('claimCard');
+function openClaim(ct){
+  duckMusic();
+  card.innerHTML =
+    '<p class="greet">YOU ROLLED THE LAND AND CHOSE</p>' +
+    '<p class="name">'+ct.name+'</p>' +
+    (ct.enter
+      ? '<p class="desc">California is open for business. Nightmare mode, naturally. Your shop, your envelopes, your year one.</p>' +
+        '<button onclick="location.href=\'index.html\'">STAKE MY CLAIM →</button>' +
+        '<button class="ghost" onclick="document.getElementById(\'overlay\').classList.remove(\'show\');window.__unduck()">KEEP ROLLING</button>'
+      : '<span class="stamp">NOT YET SURVEYED</span>' +
+        '<p class="desc">This territory isn’t open in the demo. Your tap was counted as a vote — the most-wanted region gets built next.</p>' +
+        '<button class="ghost" onclick="document.getElementById(\'overlay\').classList.remove(\'show\');window.__unduck()">KEEP ROLLING</button>');
+  overlay.classList.add('show');
+  const k = 'lo_mapvote_'+ct.name;
+  localStorage.setItem(k,(parseInt(localStorage.getItem(k)||'0',10)+1).toString());
+}
+
+/* ---------- ambient clouds ---------- */
+function softCloud(){ const c=cnv(256,128), x=c.getContext('2d');
+  x.fillStyle='#F5EEDC';
+  [[70,80,46],[120,66,52],[176,82,40]].forEach(b=>{ x.beginPath(); x.arc(b[0],b[1],b[2],0,7); x.fill(); });
+  x.fillRect(40,84,180,28);
+  const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; return t; }
+const clouds=[];
+[[-3.4,2.4,1.0],[3.0,3.0,0.75],[0.4,1.8,0.55]].forEach(cf=>{
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(2.4*cf[2],1.2*cf[2]),
+    new THREE.MeshBasicMaterial({map:softCloud(),transparent:true,opacity:0.55,depthWrite:false}));
+  m.position.set(cf[0], cf[1], 2.1); scene.add(m); clouds.push(m); });
+
+/* ---------- loop ---------- */
+const easeOutBack = t => { const c1=1.70158, c3=c1+1; return 1 + c3*Math.pow(t-1,3) + c1*Math.pow(t-1,2); };
+const clock = new THREE.Clock();
+
+function update(dt, T){
+  dist += (targetDist - dist)*0.16;
+  camera.position.set(0, 0.14*dist, dist);
+  camera.lookAt(0, -0.02*dist, 0);
+
+  if(!dragging){ panX += velX; panY += velY; velX *= 0.93; velY *= 0.93; }
+  const c = clamps();
+  const ax = Math.max(-c.x, Math.min(c.x, panX));
+  const ay = Math.max(-c.y, Math.min(c.y, panY));
+  world.position.x += (ax - world.position.x)*0.35;
+  world.position.y += (ay - world.position.y)*0.35;
+
+  const vw = dist*fovF()*camera.aspect, vh = dist*fovF();
+  const zoomedIn = dist < distFit()*0.72;
+  popups.forEach((g,i)=>{
+    const inView = Math.abs(g.position.x + world.position.x) < vw*0.5
+                && Math.abs(g.position.y + world.position.y) < vh*0.68;
+    const inZone = (zoomedIn && inView) || hovered === g;
+    g.userData.t = Math.max(0, Math.min(1, g.userData.t + (inZone? dt/0.55 : -dt/0.3)));
+    if (inZone && !g.userData.sounded && g.userData.t > 0.12){ sfx.pop(); g.userData.sounded = true; }
+    if (g.userData.t < 0.05) g.userData.sounded = false;
+    const s = Math.max(0.0001, easeOutBack(g.userData.t));
+    g.userData.mesh.scale.set(0.7+0.3*Math.min(1,g.userData.t*1.4), s, 1);
+    g.userData.mesh.rotation.z = g.userData.t===1 ? Math.sin(T*1.4+i*1.7)*0.018 : 0;
+    g.userData.shadow.material.opacity = 0.16*g.userData.t;
+    const pulse = 1 + 0.1*Math.sin(T*2.2 + i*1.3);
+    g.userData.mini.scale.set(pulse, pulse, 1);
+    g.userData.mini.material.opacity = (hovered === g ? 1 : 0.85) * (1 - g.userData.t);
+  });
+
+  clouds.forEach((m,i)=>{ m.position.x += Math.sin(T*0.07+i*2.1)*0.0008 + 0.0006;
+    if(m.position.x > 4.8) m.position.x = -4.8; });
+
+  renderer.render(scene, camera);
+}
+function tick(){ requestAnimationFrame(tick); update(Math.min(clock.getDelta(),0.05), clock.elapsedTime); }
+tick();
+
+addEventListener('resize', ()=>{
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+  targetDist = clampDist(targetDist);
+});
+
+/* test hooks */
+window.MAP = {
+  goto(name){ const c=CITIES.find(c=>c.name===name); if(c){
+    targetDist = distFit()*0.5;
+    panX = -lon2x(c.lon); panY = -lat2y(c.lat); velX=velY=0; } },
+  zoom(frac){ targetDist = clampDist(distFit()*frac); },
+  state: ()=>({dist:+dist.toFixed(2), fit:+distFit().toFixed(2), panX:+world.position.x.toFixed(2), panY:+world.position.y.toFixed(2)}),
+  popups,
+  openClaim(name){ const c=CITIES.find(c=>c.name===name); if(c) openClaim(c); },
+  pickAt(cx,cy){ const p = castCity({clientX:cx, clientY:cy}); return p ? p.userData.city.name : null; },
+  debugCast(cx,cy){ ptr.x=(cx/innerWidth)*2-1; ptr.y=-(cy/innerHeight)*2+1;
+    ray.setFromCamera(ptr, camera);
+    return ray.intersectObjects(world.children, true).slice(0,5)
+      .map(h=>h.object.type+'/'+(h.object.geometry?h.object.geometry.type:'')+'/'+(h.object.userData.city?h.object.userData.city.name:'-')); },
+  step(n=60, dts=1/30){ for(let i=0;i<n;i++) update(dts, performance.now()/1000 + i*dts); } };
+setTimeout(()=>{ document.getElementById('hint').style.opacity='0'; }, 7000);
+</script>
+</body>
+</html>

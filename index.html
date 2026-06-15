@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Land of Opportunity — survive year one of your American business</title>
+<meta name="description" content="A paperwork survival game. Open a business in America, watch the envelopes arrive, see how long you last. Every rule in the game is real.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rye&family=Playfair+Display:ital,wght@0,500;0,700;1,500&family=Special+Elite&family=Caveat:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ============ TITLE SCREEN ============ -->
+<section id="screen-title" class="screen">
+  <div class="poster">
+    <p class="poster-est">EST. WHENEVER YOU ARE BRAVE ENOUGH</p>
+    <h1 class="poster-title">LAND OF OPPORTUNITY</h1>
+    <p class="poster-tag">Stake a claim. Survive year one.</p>
+    <div class="poster-rule"></div>
+    <p class="poster-sub">A paperwork survival game. Every rule in it is real.</p>
+  </div>
+
+  <div class="name-row">
+    <label for="shopName" class="name-label">NAME OF THE DREAM:</label>
+    <input id="shopName" type="text" maxlength="24" value="Sunrise Boba" autocomplete="off">
+    <button id="diceBtn" class="dice" type="button" title="surprise me">⌁ surprise me</button>
+  </div>
+
+  <div class="mode-row">
+    <button class="mode-btn" id="modeSurvive" type="button">
+      <span class="mode-big">SURVIVE YEAR ONE</span>
+      <span class="mode-small">do it right, if you can afford to</span>
+    </button>
+    <button class="mode-btn chaos" id="modeChaos" type="button">
+      <span class="mode-big">CHAOS MODE</span>
+      <span class="mode-small">speedrun to a shutdown order</span>
+    </button>
+  </div>
+
+  <div class="rack">
+    <div class="postcard active" id="startCA" role="button" tabindex="0">
+      <div class="postcard-inner">
+        <img class="pc-art" src="assets/postcard_california.png" alt="" onerror="this.style.display='none'">
+        <p class="pc-greet">GREETINGS FROM</p>
+        <p class="pc-state gold">CALIFORNIA</p>
+        <p class="pc-trade">Open a restaurant.</p>
+        <p class="pc-flavor">Tips. Meal breaks.<br>The EDD knows your name.</p>
+        <span class="pc-stamp red">NIGHTMARE MODE</span>
+      </div>
+    </div>
+    <div class="postcard locked" data-vote="nj-warehouse" role="button" tabindex="0">
+      <div class="postcard-inner">
+        <p class="pc-greet">SOMEDAY FROM</p>
+        <p class="pc-state teal">NEW JERSEY</p>
+        <p class="pc-trade">Run a warehouse.</p>
+        <p class="pc-flavor">Forklifts. Overtime.<br>Everything is a misclassification.</p>
+        <span class="pc-stamp gray">TAP TO VOTE</span>
+      </div>
+    </div>
+    <div class="postcard locked" data-vote="your-state" role="button" tabindex="0">
+      <div class="postcard-inner">
+        <p class="pc-greet">SOMEDAY FROM</p>
+        <p class="pc-state gray">YOUR STATE</p>
+        <p class="pc-trade">Your trade.</p>
+        <p class="pc-flavor">Construction in NJ?<br>Insurance in Texas?</p>
+        <span class="pc-stamp gray">TAP TO VOTE</span>
+      </div>
+    </div>
+  </div>
+  <p id="voteToast" class="vote-toast" hidden>Noted. Your vote is on the map.</p>
+
+  <footer class="title-foot">
+    <p>An educational game about real California rules. Legal citations are real; in-game dollar amounts are simplified for play. This is general information, not legal advice.</p>
+    <p class="byline">Built by Diya · paper, stamps &amp; bad news</p>
+  </footer>
+</section>
+
+<!-- ============ GAME SCREEN ============ -->
+<section id="screen-game" class="screen" hidden>
+
+  <div class="scene-wrap">
+    <svg id="scene" viewBox="0 0 800 230" preserveAspectRatio="xMidYMid slice" aria-label="Your street in California">
+      <defs>
+        <pattern id="hatch" patternUnits="userSpaceOnUse" width="7" height="7">
+          <path d="M0,7 L7,0" stroke="#8E6F33" stroke-width="0.7" fill="none"/>
+        </pattern>
+        <pattern id="dots" patternUnits="userSpaceOnUse" width="5" height="5">
+          <circle cx="2.5" cy="2.5" r="0.7" fill="#2C2C2A"/>
+        </pattern>
+      </defs>
+
+      <rect id="skyTop" x="0" y="0" width="800" height="62" fill="#2E5258"/>
+      <rect id="skyMid" x="0" y="62" width="800" height="40" fill="#7FA39B"/>
+      <rect id="skyHor" x="0" y="102" width="800" height="62" fill="#E8DCC0"/>
+      <circle cx="700" cy="36" r="19" fill="#EF9F27" stroke="#F2E6CB" stroke-width="3"/>
+      <g fill="#F2E6CB">
+        <ellipse cx="556" cy="34" rx="34" ry="10"/>
+        <ellipse cx="534" cy="27" rx="18" ry="8"/>
+        <ellipse cx="582" cy="26" rx="16" ry="7"/>
+        <ellipse cx="642" cy="58" rx="26" ry="8"/>
+      </g>
+
+      <path d="M0,118 Q200,76 420,106 T800,96 L800,168 L0,168 Z" fill="#D9B873"/>
+      <path d="M0,118 Q200,76 420,106 T800,96 L800,168 L0,168 Z" fill="url(#hatch)" opacity="0.25"/>
+      <path d="M0,138 Q240,102 500,130 T800,124 L800,172 L0,172 Z" fill="#C9A85C"/>
+      <path d="M0,138 Q240,102 500,130 T800,124 L800,172 L0,172 Z" fill="url(#hatch)" opacity="0.3"/>
+
+      <g fill="#1C4A52">
+        <ellipse cx="688" cy="122" rx="8" ry="36"/>
+        <ellipse cx="706" cy="130" rx="6" ry="28"/>
+      </g>
+
+      <g id="bigTree">
+        <path d="M52,194 C50,150 54,120 58,98 L66,98 C64,124 66,152 72,194 Z" fill="#123A40"/>
+        <ellipse cx="62" cy="74" rx="48" ry="28" fill="#14424A"/>
+        <ellipse cx="34" cy="92" rx="30" ry="18" fill="#14424A"/>
+        <ellipse cx="92" cy="94" rx="28" ry="16" fill="#14424A"/>
+        <ellipse cx="62" cy="52" rx="26" ry="14" fill="#14424A"/>
+      </g>
+
+      <g id="shopLeft" stroke="#2C2C2A" stroke-width="1.5">
+        <rect x="120" y="96" width="150" height="98" fill="#D9C49A"/>
+        <rect x="120" y="96" width="150" height="10" fill="#B49B68"/>
+        <rect x="138" y="122" width="34" height="38" fill="#7FA8B8"/>
+        <rect x="196" y="122" width="34" height="38" fill="#7FA8B8"/>
+        <rect x="156" y="166" width="30" height="28" fill="#6E5B3A"/>
+      </g>
+      <text x="195" y="114" text-anchor="middle" font-family="'Special Elite',monospace" font-size="9" fill="#4A4438">LAUNDROMAT</text>
+
+      <g stroke="#2C2C2A" stroke-width="1.8">
+        <rect x="290" y="84" width="220" height="110" fill="#F5EAD0"/>
+        <rect x="290" y="84" width="220" height="8" fill="#D8CCAA"/>
+        <rect x="290" y="100" width="220" height="24" fill="#14424A"/>
+      </g>
+      <text id="shopSign" x="400" y="117" text-anchor="middle" font-family="'Rye',serif" font-size="15" fill="#F2E6CB" letter-spacing="1">SUNRISE BOBA</text>
+      <g id="awning" stroke="#2C2C2A" stroke-width="1.4">
+        <rect x="290" y="126" width="28" height="16" fill="#C0392B"/><rect x="318" y="126" width="27" height="16" fill="#F2E6CB"/>
+        <rect x="345" y="126" width="27" height="16" fill="#C0392B"/><rect x="372" y="126" width="27" height="16" fill="#F2E6CB"/>
+        <rect x="399" y="126" width="27" height="16" fill="#C0392B"/><rect x="426" y="126" width="27" height="16" fill="#F2E6CB"/>
+        <rect x="453" y="126" width="28" height="16" fill="#C0392B"/><rect x="481" y="126" width="29" height="16" fill="#F2E6CB"/>
+      </g>
+      <rect x="290" y="142" width="220" height="4" fill="#2C2C2A" opacity="0.18"/>
+      <rect x="306" y="150" width="84" height="44" fill="#9FC2CF" stroke="#2C2C2A" stroke-width="1.5"/>
+      <rect x="309" y="153" width="78" height="38" fill="none" stroke="#F2E6CB" stroke-width="2"/>
+      <g id="openSign">
+        <rect x="318" y="162" width="44" height="18" fill="#F2E6CB" stroke="#2C2C2A" stroke-width="1.2"/>
+        <text x="340" y="175" text-anchor="middle" font-family="'Special Elite',monospace" font-size="10" fill="#C0392B">OPEN</text>
+      </g>
+      <rect x="420" y="146" width="48" height="48" fill="#6E5B3A" stroke="#2C2C2A" stroke-width="1.5"/>
+      <rect x="458" y="168" width="5" height="9" fill="#BA7517"/>
+      <g id="notices" opacity="0">
+        <g transform="rotate(-4 492 156)"><rect x="479" y="142" width="27" height="33" fill="#F7F1DF" stroke="#2C2C2A" stroke-width="1"/><rect x="479" y="142" width="27" height="8" fill="#C0392B"/></g>
+        <g transform="rotate(3 492 190)"><rect x="477" y="174" width="27" height="30" fill="#F7F1DF" stroke="#2C2C2A" stroke-width="1"/><rect x="477" y="174" width="27" height="7" fill="#BA7517"/></g>
+      </g>
+      <g id="boards" opacity="0" stroke="#2C2C2A" stroke-width="1">
+        <rect x="298" y="160" width="104" height="11" fill="#8A6B3E" transform="rotate(-14 350 170)"/>
+        <rect x="298" y="160" width="104" height="11" fill="#7A5B33" transform="rotate(14 350 170)"/>
+        <rect x="412" y="158" width="64" height="10" fill="#8A6B3E" transform="rotate(-18 444 168)"/>
+      </g>
+      <g id="closedSign" opacity="0" transform="rotate(-2 400 175)">
+        <rect x="338" y="158" width="128" height="32" fill="#F7F1DF" stroke="#C0392B" stroke-width="2"/>
+        <text x="402" y="172" text-anchor="middle" font-family="'Special Elite',monospace" font-size="9" fill="#C0392B">CLOSED BY ORDER</text>
+        <text x="402" y="183" text-anchor="middle" font-family="'Special Elite',monospace" font-size="8" fill="#C0392B">OF THE STATE</text>
+      </g>
+
+      <g stroke="#2C2C2A" stroke-width="1.5">
+        <rect x="532" y="102" width="138" height="92" fill="#9FB3A8"/>
+        <rect x="532" y="102" width="138" height="9" fill="#7E988C"/>
+        <rect x="550" y="126" width="30" height="34" fill="#D8E4DC"/>
+        <rect x="602" y="126" width="30" height="34" fill="#D8E4DC"/>
+        <rect x="568" y="166" width="28" height="28" fill="#56504A"/>
+      </g>
+      <text x="601" y="120" text-anchor="middle" font-family="'Special Elite',monospace" font-size="9" fill="#21302B">NOTARY · FAX</text>
+
+      <rect x="0" y="194" width="800" height="13" fill="#EFE3C6"/>
+      <rect x="0" y="194" width="800" height="2" fill="#2C2C2A" opacity="0.25"/>
+      <rect x="0" y="207" width="800" height="23" fill="#7E7260"/>
+      <g fill="#F2E6CB" opacity="0.8">
+        <rect x="60" y="216" width="34" height="3"/><rect x="180" y="216" width="34" height="3"/>
+        <rect x="300" y="216" width="34" height="3"/><rect x="420" y="216" width="34" height="3"/>
+        <rect x="540" y="216" width="34" height="3"/><rect x="660" y="216" width="34" height="3"/>
+      </g>
+
+      <g id="inspector" opacity="0" transform="translate(615,128)">
+        <ellipse cx="2" cy="66" rx="24" ry="4.5" fill="#10242A" opacity="0.3"/>
+        <path d="M-11,12 L11,12 L9,54 L-9,54 Z" fill="#10242A"/>
+        <rect x="-7" y="54" width="6" height="12" fill="#10242A"/>
+        <rect x="3" y="54" width="6" height="12" fill="#10242A"/>
+        <circle cx="0" cy="4" r="7" fill="#10242A"/>
+        <rect x="-13" y="-4" width="26" height="4" rx="1.5" fill="#0B1B20"/>
+        <rect x="-8" y="-12" width="16" height="9" rx="1.5" fill="#0B1B20"/>
+        <rect x="-18" y="24" width="7" height="12" rx="1" fill="#A32D2D" transform="rotate(-9 -14 30)"/>
+        <rect x="12" y="36" width="16" height="12" rx="1.5" fill="#4A3826" stroke="#10242A" stroke-width="1"/>
+        <rect x="17" y="33" width="6" height="4" rx="2" fill="none" stroke="#10242A" stroke-width="1.4"/>
+      </g>
+
+      <g id="poppies">
+        <path d="M40,229 C42,216 44,206 46,199" stroke="#2E5A4E" stroke-width="2" fill="none"/>
+        <path d="M22,229 C23,220 24,212 25,207" stroke="#2E5A4E" stroke-width="2" fill="none"/>
+        <path d="M64,229 C65,222 66,216 67,212" stroke="#2E5A4E" stroke-width="2" fill="none"/>
+        <circle cx="46" cy="196" r="9" fill="#C0392B"/><circle cx="42" cy="193" r="5" fill="#A32D2D"/><circle cx="46" cy="196" r="3" fill="#5A1410"/>
+        <circle cx="25" cy="204" r="7" fill="#C0392B"/><circle cx="22" cy="202" r="4" fill="#A32D2D"/><circle cx="25" cy="204" r="2.4" fill="#5A1410"/>
+        <circle cx="67" cy="209" r="6" fill="#C0392B"/><circle cx="69" cy="207" r="3.5" fill="#A32D2D"/><circle cx="67" cy="209" r="2" fill="#5A1410"/>
+      </g>
+
+      <rect x="0" y="0" width="800" height="230" fill="url(#dots)" opacity="0.05"/>
+      <rect x="3" y="3" width="794" height="224" fill="none" stroke="#14424A" stroke-width="6"/>
+    </svg>
+  </div>
+
+  <div class="hud">
+    <span class="hud-month" id="hudMonth">MONTH 1 · JANUARY</span>
+    <span class="hud-cash" id="hudCash">$30,000</span>
+    <span class="hud-meter" id="hudTrouble" title="Trouble">TROUBLE ░░░░░░░░░░</span>
+    <span class="hud-meter" id="hudSanity" title="Sanity">SANITY ▓▓▓▓▓▓▓░░░</span>
+    <span class="hud-mode" id="hudMode">SURVIVE</span>
+  </div>
+  <div class="hud-sub" id="hudCarnage" hidden>CARNAGE: $0</div>
+
+  <div id="desk">
+    <!-- envelopes / documents injected here -->
+  </div>
+</section>
+
+<!-- ============ END SCREEN ============ -->
+<section id="screen-end" class="screen" hidden>
+  <div id="certWrap"></div>
+  <div class="end-actions">
+    <button id="copyBtn" type="button">COPY MY RUN</button>
+    <button id="againBtn" type="button">RUN IT BACK</button>
+    <button id="titleBtn" type="button">BACK TO THE MAP</button>
+  </div>
+  <p class="record" id="recordLine"></p>
+  <footer class="title-foot">
+    <p>Legal citations in this game are real (California). In-game dollar amounts are simplified for play. General information, not legal advice.</p>
+  </footer>
+</section>
+
+<script src="cards.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
